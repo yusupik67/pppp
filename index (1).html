@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RNG-Юнус</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#15131f;color:#fff;font:16px system-ui,sans-serif;text-align:center}
+main{max-width:480px;margin:auto;padding:12px}h1{margin:6px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 14px;background:#34304a;color:#fff}
+button:disabled{opacity:.4}nav{display:flex;gap:8px;justify-content:center;margin:10px}nav .on{background:#7c4dff}
+#win{overflow:hidden;position:relative;height:124px;border-radius:12px;background:#221f33}
+#win:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#ffd54a}
+#strip{display:flex;position:absolute;left:0;top:7px}
+#strip div{flex:0 0 110px;padding:0 5px}#strip img{width:100px;height:110px;object-fit:cover;border:4px solid var(--c);border-radius:10px}
+#spin{width:100%;font-size:24px;padding:18px;margin:12px 0;background:#ff4d6d}
+.card{background:#221f33;border:3px solid var(--c);border-radius:14px;padding:8px}
+.card img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px}
+.card p{margin:4px 0;font-size:13px}.r{color:var(--c);font-weight:700}
+#result .card{max-width:260px;margin:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.locked img{filter:brightness(0)}
+section{display:none}section.on{display:block}
+</style></head><body><main>
+<h1>🎲 RNG-Юнус</h1><div id="stat"></div>
+<nav><button data-t="roll" class="on">Рулетка</button><button data-t="col">Коллекция</button><button data-t="mach">анишаМ</button></nav>
+<section id="roll" class="on"><div id="win"><div id="strip"></div></div><button id="spin">КРУТИТЬ</button><p id="pity"></p><div id="result"></div></section>
+<section id="col"><div class="grid" id="colg"></div><p><button id="reset">Сбросить прогресс</button></p></section>
+<section id="mach"><h2>Юнус-анишаМ</h2><p>5 одинаковых Юнусов → 1 следующий по редкости</p><div id="mres"></div><div class="grid" id="machg"></div></section>
+<p><small>версия 1.0.1</small></p></main><script>
+const IMG=["img/1.jpg", "img/2.jpg", "img/3.jpg", "img/4.jpg", "img/5.jpg", "img/6.jpg", "img/7.jpg", "img/8.jpg", "img/9.jpg", "img/10.jpg", "img/11.jpg", "img/12.jpg", "img/13.jpg", "img/14.jpg", "img/15.jpg"];
+const C={"Обычный":"#b0b6c3","Необычный":"#4cd964","Редкий":"#3ea0ff","Эпический":"#c45cff"};
+const Y=[
+["Обычный Юнус",2,"Обычный Юнус, такой, как и должен быть.","Обычный"],
+["Юнус в шапке",4,"Nice hat bro.","Обычный"],
+["Спящий Юнус",8,"Он спит? Или просто с закрытыми глазами?","Обычный"],
+["Удивлённый Юнус",10,"Он выглядит... По-юнусски","Необычный"],
+["Пёрпл Юнус",20,"Пёрпл Гая знаете? Ну вот...","Необычный"],
+["Деревянный Юнус",50,"Не совсем Буратино","Необычный"],
+["Желейный Юнус",100,"Юнус, который всё-таки нашёл мармеладность","Необычный"],
+["Я родился Юнусом",150,"Он родился Юнусом, просто осознал это не сразу..","Необычный"],
+["Юнус с янтарными глазами",250,"В душу смотрит","Редкий"],
+["Юнус с шевелюрой",400,"","Редкий"],
+["Юнус с обычным билетом Юнус-Пасса",500,"Не хватило монет","Редкий"],
+["Юнус с V-I-P Юнус-Пассом",750,"Богатый","Эпический"],
+["Худой Юнус",1000,"Его никто не кормит...","Эпический"],
+["Серебряный Юнус",1500,"Чистое серебро, он брат-близнец Золотого Юнуса.","Эпический"],
+["Золотой Юнус",2000,"Вот он! Вот он! Золотце...","Эпический"]];
+const NEED=5,$=s=>document.querySelector(s);
+// PRNG xorshift32
+let seed=(crypto.getRandomValues(new Uint32Array(1))[0])||1;
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;seed>>>=0;return seed/4294967296}
+// luck: у всех, кроме обычных, "1 к N" делится на 1,2 за каждую единицу удачи
+const weight=(i,luck)=>(Y[i][3]=="Обычный"?1:Math.pow(1.2,luck))/Y[i][1];
+function pick(luck=0,only){const ids=Y.map((y,i)=>i).filter(i=>!only||Y[i][3]==only);
+let x=rnd()*ids.reduce((s,i)=>s+weight(i,luck),0);for(const i of ids){x-=weight(i,luck);if(x<0)return i}return ids[0]}
+// n - номер крутки
+const roll=n=>n%25==0?pick(0,"Необычный"):pick(n%10==0?2:0);
+const fresh=()=>({n:Array(15).fill(0),seen:Array(15).fill(false),spins:0});
+let S=fresh();try{const v=JSON.parse(localStorage.getItem("rngYunus"));if(v&&v.n&&v.n.length==15)S=v}catch(e){}
+const save=()=>{try{localStorage.setItem("rngYunus",JSON.stringify(S))}catch(e){}};
+const num=n=>n>=1000?(n/1000+"к").replace(".",","):n;
+function card(i,extra="",locked=false){const y=Y[i];return `<div class="card ${locked?"locked":""}" style="--c:${C[y[3]]}"><img src="${IMG[i]}" alt=""><b>${locked?"???":y[0]}</b><p class="r">${y[3]} · 1 к ${num(y[1])}</p>${locked?"":`<p>${y[2]}</p>`}${extra}</div>`}
+function draw(){
+$("#stat").textContent=`Круток: ${S.spins} · Открыто: ${S.seen.filter(Boolean).length}/15`;
+$("#pity").textContent=`До +2 удачи: ${10-S.spins%10} · До гаранта необычного: ${25-S.spins%25}`;
+$("#colg").innerHTML=Y.map((y,i)=>card(i,`<p>В наличии: ${S.n[i]}</p>`,!S.seen[i])).join("");
+$("#machg").innerHTML=Y.slice(0,14).map((y,i)=>S.seen[i]?card(i,`<p>${S.n[i]}/${NEED}</p><button data-up="${i}" ${S.n[i]<NEED?"disabled":""}>Улучшить</button>`):"").join("")||"<p>Сначала выбей кого-нибудь</p>";
+}
+const give=i=>{S.n[i]++;S.seen[i]=true};
+const item=i=>`<div style="--c:${C[Y[i][3]]}"><img src="${IMG[i]}" alt=""></div>`;
+$("#strip").innerHTML=[0,1,2,3,4].map(item).join("");
+$("#spin").onclick=()=>{
+const b=$("#spin");b.disabled=true;$("#result").innerHTML="";
+S.spins++;const won=roll(S.spins);give(won);save();
+const st=$("#strip");st.innerHTML=Array.from({length:40},(_,k)=>item(k==35?won:pick())).join("");
+st.style.transition="none";st.style.transform="translateX(0)";st.offsetWidth;
+st.style.transition="transform 3s cubic-bezier(.12,.7,.15,1)";
+st.style.transform=`translateX(${$("#win").clientWidth/2-(35*110+55)}px)`;
+setTimeout(()=>{$("#result").innerHTML=card(won);draw();b.disabled=false},3100)};
+document.addEventListener("click",e=>{
+const t=e.target.dataset.t;if(t){document.querySelectorAll("section,nav button").forEach(el=>el.classList.toggle("on",el.id==t||el.dataset.t==t))}
+const u=e.target.dataset.up;if(u!==undefined){const i=+u;if(S.n[i]>=NEED){S.n[i]-=NEED;give(i+1);save();draw();$("#mres").innerHTML="<h3>Получен:</h3>"+card(i+1)+"<br>";scrollTo(0,0)}}});
+$("#reset").onclick=()=>{if(confirm("Точно удалить всех Юнусов?")){S=fresh();save();draw();$("#result").innerHTML=$("#mres").innerHTML=""}};
+draw();
+</script></body></html>
